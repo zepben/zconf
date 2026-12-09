@@ -10,17 +10,18 @@ package com.zepben.zconf.sources
 
 import com.zepben.zconf.model.ConfigObject
 import com.zepben.zconf.model.ConfigValue
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import kotlinx.serialization.json.Json
 
 class EnvBlobSourceProcessorTest : FunSpec({
-    test("handles non existent environment variables") {
-        EnvBlobSourceProcessor("DEFINITELY_NOT_A_REAL_ENV_VAR").properties
+    test("rejects missing environment variables") {
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("BASE") { null }.properties }
     }
 
-    test("handles non json environment variables") {
-        EnvBlobSourceProcessor("FAKE") { _ -> "" }.properties
+    test("rejects an empty blob") {
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> "" }.properties }
     }
 
     //{
@@ -65,7 +66,7 @@ class EnvBlobSourceProcessorTest : FunSpec({
 
     test("safely fails for invalid b64 data") {
         val envVal = "eyJtZW51IjogewogICJpZCI6ICJmaWxlIiwKICAidmFsdWUiOiAiRmlsZSIsCiAgInBvcH"
-        EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties }
     }
 
     test("preserves json element when parsing") {

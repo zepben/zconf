@@ -8,8 +8,6 @@
 
 package com.zepben.zconf.sources
 
-import kotlinx.io.files.SystemFileSystem
-
 import com.zepben.zconf.model.CompositeConfig
 import com.zepben.zconf.model.ConfigArray
 import com.zepben.zconf.model.ConfigElement
@@ -36,7 +34,7 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
             val contents = SystemFileSystem.source(Path(input)).buffered().readString()
             val json = Json.Default.decodeFromString<JsonObject>(contents)
             val resolvedJson = resolveReferences(json, baseFile = Path(input))
-                ?: throw Exception("Failed to resolve root level $OPTIONAL_REF: $json")
+                ?: return ConfigObject()
 
             return convertToIntermediateForm(resolvedJson)
 
@@ -44,9 +42,8 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
             logger.error(e) { "Failed to read secretRef file at $input.. bailing out.." }
             throw e
         } catch (e: Exception) {
-            logger.error(e) { "Failed to read JSON file at $input.. skipping.." }
+            throw IllegalArgumentException("Failed to read JSON file at $input", e)
         }
-        return ConfigObject()
     }
 
     protected fun convertToIntermediateForm(json: JsonElement): ConfigObject {
@@ -93,11 +90,13 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
 
                     val refPath = Path(ref.removePrefix("file://"))
 
-                    if (SystemFileSystem.metadataOrNull(refPath)?.isRegularFile != true) {
+                    val metadata = SystemFileSystem.metadataOrNull(refPath)
+                    if (metadata == null) {
                         logger.debug { "Skipping $OPTIONAL_REF to missing file: $refPath" }
                         return null
                     }
 
+                    require(metadata.isRegularFile) { "Expected a regular file at $refPath" }
                     val contents = SystemFileSystem.source(refPath).buffered().readString()
                     val resolved = try {
                         Json.Default.parseToJsonElement(contents)

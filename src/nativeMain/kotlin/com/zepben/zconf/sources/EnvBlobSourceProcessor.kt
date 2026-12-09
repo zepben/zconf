@@ -10,9 +10,7 @@ package com.zepben.zconf.sources
 
 import com.zepben.zconf.model.ConfigArray
 import com.zepben.zconf.model.ConfigElement
-import com.zepben.zconf.model.ConfigObject
 import com.zepben.zconf.model.CompositeConfig
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
 import kotlinx.serialization.json.*
@@ -24,17 +22,14 @@ open class EnvBlobSourceProcessor @OptIn(ExperimentalForeignApi::class) construc
     input: String,
     private val envFetcher: (String) -> String? = { env -> getenv(env)?.toKString() }
 ) : JsonFileSourceProcessor(input) {
-    private val logger = KotlinLogging.logger {}
-
     @OptIn(ExperimentalEncodingApi::class)
     override fun execute(): ConfigElement {
-        val envValue = envFetcher(input) ?: return ConfigObject()
+        val envValue = requireNotNull(envFetcher(input)) { "Missing environment variable: $input" }
         val json = try {
             val decodedValue = Base64.Default.decode(envValue)
             Json.Default.parseToJsonElement(postProcessEnv(decodedValue))
         } catch (e: Exception) {
-            logger.error(e) { "Failed to decode/decompress JSON in Env $input.. skipping.." }
-            return ConfigObject()
+            throw IllegalArgumentException("Failed to decode JSON in environment variable $input", e)
         }
 
         return convertToIntermediateForm(json)

@@ -9,7 +9,6 @@
 package com.zepben.zconf.util
 
 import kotlinx.io.Buffer
-import kotlinx.io.IOException
 import kotlinx.io.files.Path
 import kotlinx.io.files.SystemFileSystem
 import kotlinx.serialization.json.Json
@@ -19,19 +18,15 @@ class OutputWriter {
     private val json = Json { prettyPrint = true }
 
     fun write(outputPath: String, contents: JsonElement) {
-        try {
-            val path = Path(outputPath)
+        val path = Path(outputPath)
 
-            SystemFileSystem.sink(path).use {
-                val serialJson = json.encodeToString(contents)
-                val buffer = Buffer().apply {
-                    write(serialJson.encodeToByteArray())
-                    write("\n".encodeToByteArray())
-                }
-                it.write(buffer, buffer.size)
+        SystemFileSystem.sink(path).use {
+            val serialJson = json.encodeToString(contents)
+            val buffer = Buffer().apply {
+                write(serialJson.encodeToByteArray())
+                write("\n".encodeToByteArray())
             }
-        } catch (e: IOException) {
-
+            it.write(buffer, buffer.size)
         }
     }
 }

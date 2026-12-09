@@ -26,7 +26,7 @@ class Generate: CliktCommand() {
         }
     }
 
-    private val sourceEnv by option("--source-env").default("")
+    private val sourceEnv by option("--source-env")
     private val sources by option("-s", "--source").multiple().unique()
     private val outputPath by option("-o", "--output").required()
 
@@ -35,9 +35,10 @@ class Generate: CliktCommand() {
     @OptIn(ExperimentalForeignApi::class)
     override fun run() {
         var config = ConfigObject()
-        val resolvedSources = getenv(sourceEnv)?.toKString()?.split(",") ?: sources
+        val resolvedSources = sourceEnv?.let { getenv(it)?.toKString()?.split(",") } ?: sources
 
         if (resolvedSources.isEmpty()) {
+            if (sourceEnv != null) return // The named variable is unset; leave mounted config untouched.
             logger.error { "No sources specified, exiting" }
             exit(1)
         }

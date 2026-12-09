@@ -13,6 +13,7 @@ import com.zepben.zconf.model.ConfigValue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.cinterop.*
 import kotlinx.io.Buffer
 import kotlinx.io.files.Path
@@ -66,8 +67,8 @@ class JsonFileSourceProcessorTest : FunSpec({
     }
 
     context("basic file loading") {
-        test("handles non existent file") {
-            loadConfig("$currentWorkingDir/fake/directory/fake.json").shouldBeEmpty()
+        test("rejects a missing required file") {
+            shouldThrow<IllegalArgumentException> { loadConfig("$currentWorkingDir/fake/directory/fake.json") }
         }
 
         test("parses a complex JSON var") {
@@ -134,19 +135,23 @@ class JsonFileSourceProcessorTest : FunSpec({
             )
         }
 
-        test("returns empty config when ref target has invalid JSON") {
+        test("rejects invalid JSON in a referenced file") {
+            val target = "$optionalRefFixtures/invalid-target.json"
             val path = writeTestConfig(
                 "invalid-ref.json",
                 """
                 {
                   "metricsDatabase": {
-                    "$OPTIONAL_REF": "${fileRef("$optionalRefFixtures/invalid-target.json")}"
+                    "$OPTIONAL_REF": "${fileRef(target)}"
                   }
                 }
                 """.trimIndent(),
             )
 
-            loadConfig(path).shouldBeEmpty()
+            val error = shouldThrow<IllegalArgumentException> { loadConfig(path) }
+            val diagnostic = generateSequence<Throwable>(error) { it.cause }.joinToString("\n") { it.message.orEmpty() }
+            diagnostic shouldContain target
+            diagnostic shouldContain path
         }
         
         test("removes array element when optional ref target is missing") {
@@ -173,7 +178,7 @@ class JsonFileSourceProcessorTest : FunSpec({
             )
         }
 
-        test("returns empty config when optional ref uses non-file scheme") {
+        test("rejects a non-file optional ref") {
             val path = writeTestConfig(
                 "bad-scheme.json",
                 """
@@ -185,7 +190,7 @@ class JsonFileSourceProcessorTest : FunSpec({
                 """.trimIndent(),
             )
 
-            loadConfig(path).shouldBeEmpty()
+            shouldThrow<IllegalArgumentException> { loadConfig(path) }
         }
 
         test("resolves root document from optional ref when target exists") {
