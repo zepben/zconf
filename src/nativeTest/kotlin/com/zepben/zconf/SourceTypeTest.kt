@@ -8,6 +8,7 @@
 
 package com.zepben.zconf
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
@@ -40,10 +41,9 @@ class SourceTypeTest : FunSpec({
         type.param shouldBe "/usr/local/bin/bash"
     }
 
-    test("falls back to null if unknown") {
-        val type = SourceType.parse("fake://ENV")
-
-        type.type shouldBe SourceType.NULL
-        type.param shouldBe "ENV"
+    test("rejects unknown and malformed sources") {
+        for (spec in listOf("fake://ENV", "filex:///config", "file:/config", "env-prefix://")) {
+            shouldThrow<IllegalArgumentException> { SourceType.parse(spec) }
+        }
     }
 })

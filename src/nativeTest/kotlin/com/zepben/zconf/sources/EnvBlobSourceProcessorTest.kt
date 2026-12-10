@@ -10,17 +10,34 @@ package com.zepben.zconf.sources
 
 import com.zepben.zconf.model.ConfigObject
 import com.zepben.zconf.model.ConfigValue
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
+@OptIn(ExperimentalEncodingApi::class)
 class EnvBlobSourceProcessorTest : FunSpec({
-    test("handles non existent environment variables") {
-        EnvBlobSourceProcessor("DEFINITELY_NOT_A_REAL_ENV_VAR").properties
+    test("rejects missing environment variables") {
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("BASE") { null }.properties }
     }
 
-    test("handles non json environment variables") {
-        EnvBlobSourceProcessor("FAKE") { _ -> "" }.properties
+    test("rejects an empty blob") {
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> "" }.properties }
+    }
+
+    test("invalid JSON diagnostic names the variable without quoting its contents") {
+        val marker = "SYNTHETIC-SECRET-MARKER"
+        val envVal = Base64.Default.encode("""{ "password": "$marker", """.encodeToByteArray())
+
+        val diagnostic = shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties }
+            .stackTraceToString()
+
+        diagnostic shouldContain "FAKE"
+        diagnostic shouldNotContain marker
     }
 
     //{
@@ -65,7 +82,7 @@ class EnvBlobSourceProcessorTest : FunSpec({
 
     test("safely fails for invalid b64 data") {
         val envVal = "eyJtZW51IjogewogICJpZCI6ICJmaWxlIiwKICAidmFsdWUiOiAiRmlsZSIsCiAgInBvcH"
-        EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties
+        shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties }
     }
 
     test("preserves json element when parsing") {

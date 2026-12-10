@@ -16,7 +16,7 @@ zconf.kexe generate --source "env-blob://TEST_ENV" --output ./config.json
 The generate command will take one or more sources and generate an output file.
 
 - `--source <source>` - A source string in the form of `source-type://params`. See [supported source types](#supported-source-types). Can be repeated more than once, subsequent uses will override the first config source.
-- `--source-env <env>` - The name of the environment variable that contains a comma seprate list of sources.
+- `--source-env <env>` - Reads a comma-separated list of sources from the named environment variable. If it is unset, zconf uses any `--source` arguments; if there are none, it exits successfully without touching the output. A variable set to an empty string is invalid.
 - `--output <path/to/file>` - Absolute path to file the final config JSON will be written. Full path must exist.
 
 ### Integrating with Docker images
@@ -48,7 +48,7 @@ The follow are sources in the form of `source-type://params`
 - `env-blob-gz://ENV` - Represent an environment variable (the param) which contains a Gzip'd Base64 encoded JSON
 - `env-prefix://PREFIX` - Fetches all environment variables that start with a prefix (the param). The prefix must be followed by two underscores. Any config key that has an underscore can be separated by double underscores. For example: "PREFIX__auth_client__secret=123" whould become "auth.client_secret=123", while  "PREFIX__auth_clientSecret=123" whould become "auth.clientSecret=123". Any casing after the prefix is preserved.
 - `file://PATH_TO_FILE` - Loads in a standard JSON file on disk
-- `null://` - Represent a null source. No parameter. Used as fallback if the source is unparsable.
+- `null://` - Represent a null source. No parameter. Unknown or malformed source specifications fail generation.
 
 ## Development
 

@@ -9,7 +9,6 @@
 package com.zepben.zconf
 
 import com.zepben.zconf.sources.*
-import io.github.oshai.kotlinlogging.KotlinLogging
 
 data class SourceTypeParseResult(val type: SourceType, val param: String)
 
@@ -23,19 +22,12 @@ enum class SourceType(val protocol: String, val sourceProcessor: (String) -> Sou
     companion object  {
         private const val PROTOCOL_SEPARATOR = "://"
 
-        private val logger = KotlinLogging.logger {}
-
         fun parse(input: String): SourceTypeParseResult {
-            val type = entries
-                .toTypedArray()
-                .firstOrNull { input.startsWith(it.protocol) } ?: NULL
-
-            val arg = input.split(PROTOCOL_SEPARATOR).getOrNull(1) ?: ""
-
-            if (!input.startsWith(type.protocol)) {
-                logger.warn { "Unable to parse source type: $input. Falling back to null source" }
-            }
-
+            val parts = input.split(PROTOCOL_SEPARATOR, limit = 2)
+            require(parts.size == 2) { "Expected scheme://argument" }
+            val (scheme, arg) = parts
+            val type = requireNotNull(entries.firstOrNull { it.protocol == scheme }) { "Unknown source type: $scheme" }
+            require(type == NULL || arg.isNotBlank()) { "Missing argument for $scheme" }
             return SourceTypeParseResult(type, arg)
         }
     }

@@ -10,16 +10,17 @@ package com.zepben.zconf.sources
 
 import com.zepben.zconf.model.ConfigObject
 import com.zepben.zconf.model.ConfigValue
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 
 class EnvBlobGzSourceProcessorTest : FunSpec({
-    test("handles non existent environment variables") {
-        EnvBlobGzSourceProcessor("DEFINITELY_NOT_A_REAL_ENV_VAR").properties
+    test("rejects missing environment variables") {
+        shouldThrow<IllegalArgumentException> { EnvBlobGzSourceProcessor("BASE") { null }.properties }
     }
 
-    test("handles non json environment variables") {
-        EnvBlobGzSourceProcessor("FAKE") { _ -> "" }.properties
+    test("rejects an empty blob") {
+        shouldThrow<IllegalArgumentException> { EnvBlobGzSourceProcessor("FAKE") { _ -> "" }.properties }
     }
 
     //{
@@ -57,9 +58,9 @@ class EnvBlobGzSourceProcessorTest : FunSpec({
         config["menu.popup.v1__kubernetes__zepben__com/node-class"] shouldBe ConfigValue("high-memory")
     }
 
-    test("safely fails for invalid gzip-ed data") {
-        val envVal = "H4sIAAAAAAAAA6tWyk3NK1WyUqjmUlBQykwBspTSMnNSlXRA/"
-        EnvBlobGzSourceProcessor("FAKE") { _ -> envVal }.properties
+    test("rejects a blob containing non-gzip bytes") {
+        val envVal = "bm90LWd6aXA=" // Base64 for "not-gzip"
+        shouldThrow<IllegalArgumentException> { EnvBlobGzSourceProcessor("FAKE") { _ -> envVal }.properties }
     }
 
     test("it works on something bigger than the intermediate buffer") {

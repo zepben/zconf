@@ -10,12 +10,9 @@ package com.zepben.zconf.sources
 
 import com.zepben.zconf.model.ConfigArray
 import com.zepben.zconf.model.ConfigElement
-import com.zepben.zconf.model.ConfigObject
 import com.zepben.zconf.model.CompositeConfig
-import io.github.oshai.kotlinlogging.KotlinLogging
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
-import kotlinx.serialization.json.*
 import platform.posix.getenv
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -24,18 +21,16 @@ open class EnvBlobSourceProcessor @OptIn(ExperimentalForeignApi::class) construc
     input: String,
     private val envFetcher: (String) -> String? = { env -> getenv(env)?.toKString() }
 ) : JsonFileSourceProcessor(input) {
-    private val logger = KotlinLogging.logger {}
-
     @OptIn(ExperimentalEncodingApi::class)
     override fun execute(): ConfigElement {
-        val envValue = envFetcher(input) ?: return ConfigObject()
-        val json = try {
-            val decodedValue = Base64.Default.decode(envValue)
-            Json.Default.parseToJsonElement(postProcessEnv(decodedValue))
-        } catch (e: Exception) {
-            logger.error(e) { "Failed to decode/decompress JSON in Env $input.. skipping.." }
-            return ConfigObject()
+        val envValue = requireNotNull(envFetcher(input)) { "Missing environment variable: $input" }
+        // Base64 decoding errors quote the offending character, so the cause is dropped here too.
+        val decodedValue = try {
+            Base64.Default.decode(envValue)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Invalid Base64 in environment variable $input")
         }
+        val json = parseJsonRedacted(postProcessEnv(decodedValue), "environment variable $input")
 
         return convertToIntermediateForm(json)
     }
