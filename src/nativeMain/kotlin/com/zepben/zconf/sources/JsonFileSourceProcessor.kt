@@ -32,7 +32,8 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
     override fun execute(): ConfigElement {
         try {
             val contents = SystemFileSystem.source(Path(input)).buffered().readString()
-            val json = Json.Default.decodeFromString<JsonObject>(contents)
+            val json = parseJsonRedacted(contents, "'$input'")
+            require(json is JsonObject) { "Expected a JSON object in '$input'" }
             val resolvedJson = resolveReferences(json, baseFile = Path(input))
                 ?: return ConfigObject()
 
@@ -45,6 +46,17 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
             throw IllegalArgumentException("Failed to read JSON file at $input", e)
         }
     }
+
+    /**
+     * Parse [text] as JSON without letting the parser's diagnostic escape. kotlinx.serialization includes an excerpt of the
+     * input in its exception messages, and the input may hold secrets, so the failure names only [source] and has no cause.
+     */
+    protected fun parseJsonRedacted(text: String, source: String): JsonElement =
+        try {
+            Json.Default.parseToJsonElement(text)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Invalid JSON in $source")
+        }
 
     protected fun convertToIntermediateForm(json: JsonElement): ConfigObject {
         require(json is JsonObject)
@@ -98,14 +110,10 @@ open class JsonFileSourceProcessor(input: String) : SourceProcessor(input) {
 
                     require(metadata.isRegularFile) { "Expected a regular file at $refPath" }
                     val contents = SystemFileSystem.source(refPath).buffered().readString()
-                    val resolved = try {
-                        Json.Default.parseToJsonElement(contents)
-                    } catch (e: Exception) {
-                        throw IllegalArgumentException(
-                            "Invalid JSON in $OPTIONAL_REF target '$refPath' (referenced from $baseFile)",
-                            e,
-                        )
-                    }
+                    val resolved = parseJsonRedacted(
+                        contents,
+                        "$OPTIONAL_REF target '$refPath' (referenced from $baseFile)",
+                    )
                     return resolveReferences(resolved, refPath)
                 }
 

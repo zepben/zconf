@@ -14,6 +14,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.cinterop.*
 import kotlinx.io.Buffer
 import kotlinx.io.files.Path
@@ -55,6 +56,8 @@ class JsonFileSourceProcessorTest : FunSpec({
         return path.toString()
     }
 
+    val secretMarker = "SYNTHETIC-SECRET-MARKER"
+
     fun loadConfig(mainPath: String): ConfigObject =
         JsonFileSourceProcessor(mainPath).properties as ConfigObject
 
@@ -69,6 +72,15 @@ class JsonFileSourceProcessorTest : FunSpec({
     context("basic file loading") {
         test("rejects a missing required file") {
             shouldThrow<IllegalArgumentException> { loadConfig("$currentWorkingDir/fake/directory/fake.json") }
+        }
+
+        test("invalid JSON diagnostic names the file without quoting its contents") {
+            val path = writeTestConfig("malformed-top-level.json", """{ "password": "$secretMarker", """)
+
+            val diagnostic = shouldThrow<IllegalArgumentException> { loadConfig(path) }.stackTraceToString()
+
+            diagnostic shouldContain path
+            diagnostic shouldNotContain secretMarker
         }
 
         test("parses a complex JSON var") {
@@ -135,10 +147,10 @@ class JsonFileSourceProcessorTest : FunSpec({
             )
         }
 
-        test("rejects invalid JSON in a referenced file") {
-            val target = "$optionalRefFixtures/invalid-target.json"
+        test("invalid JSON diagnostic for a referenced file names both files without quoting the target's contents") {
+            val target = writeTestConfig("malformed-ref-target.json", """{ "password": "$secretMarker", """)
             val path = writeTestConfig(
-                "invalid-ref.json",
+                "malformed-ref.json",
                 """
                 {
                   "metricsDatabase": {
@@ -148,10 +160,11 @@ class JsonFileSourceProcessorTest : FunSpec({
                 """.trimIndent(),
             )
 
-            val error = shouldThrow<IllegalArgumentException> { loadConfig(path) }
-            val diagnostic = generateSequence<Throwable>(error) { it.cause }.joinToString("\n") { it.message.orEmpty() }
+            val diagnostic = shouldThrow<IllegalArgumentException> { loadConfig(path) }.stackTraceToString()
+
             diagnostic shouldContain target
             diagnostic shouldContain path
+            diagnostic shouldNotContain secretMarker
         }
         
         test("removes array element when optional ref target is missing") {

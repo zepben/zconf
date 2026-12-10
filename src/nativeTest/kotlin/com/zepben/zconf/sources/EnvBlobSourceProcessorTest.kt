@@ -13,8 +13,13 @@ import com.zepben.zconf.model.ConfigValue
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
 
+@OptIn(ExperimentalEncodingApi::class)
 class EnvBlobSourceProcessorTest : FunSpec({
     test("rejects missing environment variables") {
         shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("BASE") { null }.properties }
@@ -22,6 +27,17 @@ class EnvBlobSourceProcessorTest : FunSpec({
 
     test("rejects an empty blob") {
         shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> "" }.properties }
+    }
+
+    test("invalid JSON diagnostic names the variable without quoting its contents") {
+        val marker = "SYNTHETIC-SECRET-MARKER"
+        val envVal = Base64.Default.encode("""{ "password": "$marker", """.encodeToByteArray())
+
+        val diagnostic = shouldThrow<IllegalArgumentException> { EnvBlobSourceProcessor("FAKE") { _ -> envVal }.properties }
+            .stackTraceToString()
+
+        diagnostic shouldContain "FAKE"
+        diagnostic shouldNotContain marker
     }
 
     //{

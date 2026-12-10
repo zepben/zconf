@@ -13,7 +13,6 @@ import com.zepben.zconf.model.ConfigElement
 import com.zepben.zconf.model.CompositeConfig
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.toKString
-import kotlinx.serialization.json.*
 import platform.posix.getenv
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
@@ -25,12 +24,13 @@ open class EnvBlobSourceProcessor @OptIn(ExperimentalForeignApi::class) construc
     @OptIn(ExperimentalEncodingApi::class)
     override fun execute(): ConfigElement {
         val envValue = requireNotNull(envFetcher(input)) { "Missing environment variable: $input" }
-        val json = try {
-            val decodedValue = Base64.Default.decode(envValue)
-            Json.Default.parseToJsonElement(postProcessEnv(decodedValue))
-        } catch (e: Exception) {
-            throw IllegalArgumentException("Failed to decode JSON in environment variable $input", e)
+        // Base64 decoding errors quote the offending character, so the cause is dropped here too.
+        val decodedValue = try {
+            Base64.Default.decode(envValue)
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Invalid Base64 in environment variable $input")
         }
+        val json = parseJsonRedacted(postProcessEnv(decodedValue), "environment variable $input")
 
         return convertToIntermediateForm(json)
     }
